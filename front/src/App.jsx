@@ -1,36 +1,83 @@
 import './global.css';
-// import './App.css';
-import { BrowserRouter as Router, Routes, Route, Link } from "react-router-dom";
-import Home from "./pages/Home";
-import CadastroCampeonato from "./pages/CadastroCampeonato";
-import CadastroAtleta from "./pages/CadastroAtleta";
-import CadastroAtletica from "./pages/CadastroAtletica";
-import logo from './assets/images/logo.png';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AdminRoute, AtleticaRoute } from './components/ProtectedRoute';
+import Layout from './components/Layout';
+
+import Home from './pages/Home';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import CadastroCampeonato from './pages/CadastroCampeonato';
+import CadastroAtleta from './pages/CadastroAtleta';
+import CadastroAtletica from './pages/CadastroAtletica';
 
 function App() {
   return (
-    <Router>
-      <nav className="main-nav">
-        <div className="nav-container">
-          <div className="nav-brand">
-            {/* <img src={logo} alt="Logo" className="nav-logo-img" /> */}
-            <h1 className="nav-logo">Nome do app</h1>
-          </div>
-          <div className="nav-links">
-            <Link to="/" className="nav-link">Home</Link>
-            <Link to="/cadastro-campeonato" className="nav-link">Cadastro Campeonato</Link>
-            <Link to="/cadastro-atleta" className="nav-link">Cadastro Atleta</Link>
-            <Link to="/cadastro-atletica" className="nav-link">Cadastro Atlética</Link>
-          </div>
-        </div>
-      </nav>
+    <BrowserRouter>
       <Routes>
+        {/* Rota pública - Home Page */}
         <Route path="/" element={<Home />} />
-        <Route path="/cadastro-campeonato" element={<CadastroCampeonato />} />
-        <Route path="/cadastro-atleta" element={<CadastroAtleta />} />
-        <Route path="/cadastro-atletica" element={<CadastroAtletica />} />
+        
+        {/* Rota de Login */}
+        <Route path="/login" element={<Login />} />
+
+        {/* Rotas do Administrador */}
+        <Route 
+          path="/admin/dashboard" 
+          element={
+            <AdminRoute>
+              <Layout>
+                <Dashboard />
+              </Layout>
+            </AdminRoute>
+          } 
+        />
+        <Route 
+          path="/admin/atleticas" 
+          element={
+            <AdminRoute>
+              <Layout>
+                <CadastroAtletica />
+              </Layout>
+            </AdminRoute>
+          } 
+        />
+        <Route 
+          path="/admin/atletas" 
+          element={
+            <AdminRoute>
+              <Layout>
+                <CadastroAtleta />
+              </Layout>
+            </AdminRoute>
+          } 
+        />
+        <Route 
+          path="/admin/campeonatos" 
+          element={
+            <AdminRoute>
+              <Layout>
+                <CadastroCampeonato />
+              </Layout>
+            </AdminRoute>
+          } 
+        />
+
+        {/* Rotas da Atlética */}
+        <Route 
+          path="/atletica/atletas" 
+          element={
+            <AtleticaRoute>
+              <Layout>
+                <CadastroAtleta />
+              </Layout>
+            </AtleticaRoute>
+          } 
+        />
+
+        {/* Rota 404 - redireciona para home */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Router>
+    </BrowserRouter>
   );
 }
 

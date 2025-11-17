@@ -7,8 +7,38 @@ import {
   obterCampeonatos, 
   obterCampeonatoPorId, 
   atualizarCampeonato, 
-  deletarCampeonato 
+  deletarCampeonato,
+  listarAssociacoesPorCampeonato,
+  syncAtleticasDoCampeonato
 } from '../../services/campeonatos';
+import { obterAtleticas } from '../../services/atleticas'; // novo
+
+const mostrarErro = (titulo, mensagem) => {
+  Swal.fire({
+    icon: 'error',
+    title: titulo,
+    text: mensagem,
+    confirmButtonText: 'OK'
+  });
+};
+
+const mostrarSucesso = (mensagem) => {
+  return Swal.fire({
+    icon: 'success',
+    title: 'Sucesso!',
+    text: mensagem,
+    confirmButtonText: 'OK'
+  });
+};
+
+const mostrarAviso = (mensagem) => {
+  Swal.fire({
+    icon: 'warning',
+    title: 'Aviso!',
+    text: mensagem,
+    confirmButtonText: 'OK'
+  });
+};
 
 export default function CadastroCampeonato() {
   const [formData, setFormData] = useState({
@@ -18,7 +48,8 @@ export default function CadastroCampeonato() {
     dataFim: '',
     local: '',
     modalidades: [],
-    participantes: ''
+    participantes: '',
+    atleticasIds: [] // novo
   });
 
   const [campeonatos, setCampeonatos] = useState([]);
@@ -26,6 +57,9 @@ export default function CadastroCampeonato() {
   const [carregando, setCarregando] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
   const [modalAberta, setModalAberta] = useState(false);
+  const [atleticasOptions, setAtleticasOptions] = useState([]);
+  // Modalidade selecionada (regra: 1 modalidade)
+  const selectedModalidade = formData.modalidades[0] || '';
 
   const modalidadesOpcoes = [
     'Futsal',
@@ -42,6 +76,7 @@ export default function CadastroCampeonato() {
   // Carregar campeonatos ao montar o componente
   useEffect(() => {
     carregarCampeonatos();
+    carregarAtleticasOptions(); // novo
   }, []);
 
   const carregarCampeonatos = async () => {
@@ -51,14 +86,29 @@ export default function CadastroCampeonato() {
       setCampeonatos(dados);
     } catch (error) {
       console.error('Erro ao carregar campeonatos:', error);
-      Swal.fire({
-        icon: 'error',
-        title: 'Erro!',
-        text: 'Erro ao carregar campeonatos.',
-        confirmButtonText: 'OK'
-      });
+      mostrarErro('Erro!', 'Erro ao carregar campeonatos.');
     } finally {
       setCarregando(false);
+    }
+  };
+
+  const carregarAtleticasOptions = async () => {
+    try {
+      const lista = await obterAtleticas();
+      const options = Array.isArray(lista)
+        ? lista.map(a => ({
+            id: a.id ?? a._id ?? a.uuid,
+            nome: a.nome,
+            // normaliza modalidades da atlética (array ou string)
+            modalidades: Array.isArray(a.modalidades)
+              ? a.modalidades
+              : (a.modalidade ? [a.modalidade] : [])
+          })).filter(o => !!o.id && !!o.nome)
+        : [];
+      setAtleticasOptions(options);
+    } catch (e) {
+      console.error('Erro ao carregar atléticas:', e);
+      setAtleticasOptions([]);
     }
   };
 
@@ -72,12 +122,30 @@ export default function CadastroCampeonato() {
 
   const handleModalidadesChange = (e) => {
     const { checked, value } = e.target;
-    setFormData(prevState => ({
-      ...prevState,
-      modalidades: checked 
-        ? [...prevState.modalidades, value]
-        : prevState.modalidades.filter(mod => mod !== value)
-    }));
+    setFormData(prev => {
+      const novaModalidade = checked ? [value] : [];
+      // remove atléticas incompatíveis ao trocar a modalidade
+      const permitidas = new Set(
+        atleticasOptions
+          .filter(a => a.modalidades?.includes(value))
+          .map(a => String(a.id))
+      );
+      const novosIds = checked
+        ? prev.atleticasIds.filter(id => permitidas.has(String(id)))
+        : [];
+      return { ...prev, modalidades: novaModalidade, atleticasIds: novosIds };
+    });
+  };
+
+  // novo: selecionar/desselecionar atléticas por ID
+  const handleAtleticasChange = (e) => {
+    const { checked, value } = e.target; // value = id da atlética (string)
+    setFormData(prev => {
+      const atual = new Set(prev.atleticasIds);
+      if (checked) atual.add(value);
+      else atual.delete(value);
+      return { ...prev, atleticasIds: Array.from(atual) };
+    });
   };
 
   const limparFormulario = () => {
@@ -88,7 +156,8 @@ export default function CadastroCampeonato() {
       dataFim: '',
       local: '',
       modalidades: [],
-      participantes: ''
+      participantes: '',
+      atleticasIds: [] // novo
     });
     setEditandoId(null);
   };
@@ -103,83 +172,56 @@ export default function CadastroCampeonato() {
     limparFormulario();
   };
 
+  // Garantia adicional: sempre que modalidade/opções mudarem, limpe incompatíveis
+  useEffect(() => {
+    if (!selectedModalidade) return;
+    const permitidas = new Set(
+      atleticasOptions
+        .filter(a => a.modalidades?.includes(selectedModalidade))
+        .map(a => String(a.id))
+    );
+    setFormData(prev => ({
+      ...prev,
+      atleticasIds: prev.atleticasIds.filter(id => permitidas.has(String(id)))
+    }));
+  }, [selectedModalidade, atleticasOptions]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setEnviando(true);
+
     try {
-      if (!formData.nome || !formData.dataInicio || !formData.dataFim || !formData.local) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Aviso!',
-          text: 'Preencha todos os campos obrigatórios.',
-          confirmButtonText: 'OK'
-        });
-        return;
-      }
-
-      if (!formData.modalidades.length) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Aviso!',
-          text: 'Selecione pelo menos uma modalidade.',
-          confirmButtonText: 'OK'
-        });
-        return;
-      }
-
-      // Validar datas
-      const dataInicio = new Date(formData.dataInicio);
-      const dataFim = new Date(formData.dataFim);
+      console.log('=== FORM DATA ANTES DE PROCESSAR ===');
+      console.log('formData.atleticasIds:', formData.atleticasIds);
       
-      if (dataInicio > dataFim) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Aviso!',
-          text: 'A data de início não pode ser maior que a data de fim.',
-          confirmButtonText: 'OK'
-        });
-        return;
-      }
+      const payload = {
+        nome: formData.nome,
+        descricao: formData.descricao,
+        dataInicio: formData.dataInicio,
+        dataFim: formData.dataFim,
+        local: formData.local,
+        modalidades: formData.modalidades,
+        atleticasIds: formData.atleticasIds.map(id => parseInt(id, 10))
+      };
 
-      setEnviando(true);
+      console.log('=== PAYLOAD ENVIADO ===');
+      console.log(JSON.stringify(payload, null, 2));
 
       if (editandoId) {
-        // Atualizar campeonato
-        await atualizarCampeonato(editandoId, formData);
-        await Swal.fire({
-          icon: 'success',
-          title: 'Sucesso!',
-          text: 'Campeonato atualizado com sucesso!',
-          confirmButtonText: 'OK'
-        });
+        const resultado = await atualizarCampeonato(editandoId, payload);
+        console.log('Resultado atualização:', resultado);
+        mostrarSucesso('Campeonato atualizado com sucesso!');
       } else {
-        // Criar novo campeonato
-        await criarCampeonato(formData);
-        await Swal.fire({
-          icon: 'success',
-          title: 'Sucesso!',
-          text: 'Campeonato cadastrado com sucesso!',
-          confirmButtonText: 'OK'
-        });
+        const resultado = await criarCampeonato(payload);
+        console.log('Resultado criação:', resultado);
+        mostrarSucesso('Campeonato cadastrado com sucesso!');
       }
 
-      await carregarCampeonatos();
       fecharModal();
-      
-    } catch (error) {
-      console.error('Erro ao salvar campeonato:', error);
-      console.error('Stack trace:', error.stack);
-      
-      Swal.fire({
-        icon: 'error',
-        title: 'Erro ao salvar!',
-        html: `
-          <p>${error.message || 'Erro ao salvar o campeonato.'}</p>
-          <p style="font-size: 12px; color: #999; margin-top: 10px;">
-            Verifique o console (F12) para mais detalhes.
-          </p>
-        `,
-        confirmButtonText: 'OK'
-      });
+      carregarCampeonatos();
+    } catch (erro) {
+      console.error('Erro ao salvar campeonato:', erro);
+      mostrarErro('Erro!', erro.message || 'Erro ao salvar campeonato.');
     } finally {
       setEnviando(false);
     }
@@ -198,10 +240,35 @@ export default function CadastroCampeonato() {
     try {
       const campeonato = await obterCampeonatoPorId(id);
       
-      // Converter string de modalidade em array
-      const modalidadesArray = campeonato.modalidade 
-        ? campeonato.modalidade.split(', ').map(m => m.trim()) 
+      console.log('=== CAMPEONATO CARREGADO ===');
+      console.log('Campeonato completo:', campeonato);
+
+      const modalidadesArray = campeonato.modalidade
+        ? campeonato.modalidade.split(',').map(m => m.trim()).filter(Boolean)
         : [];
+
+      // Tenta buscar atleticasIds do campeonato ou da tabela de associações
+      let atlIds = [];
+      
+      if (Array.isArray(campeonato.atleticasIds) && campeonato.atleticasIds.length > 0) {
+        atlIds = campeonato.atleticasIds.map(id => String(id));
+        console.log('atleticasIds do campeonato:', atlIds);
+      } else if (campeonato.atleticas && Array.isArray(campeonato.atleticas)) {
+        atlIds = campeonato.atleticas.map(a => String(a.id || a._id || a.uuid)).filter(Boolean);
+        console.log('atleticasIds do array atleticas:', atlIds);
+      } else {
+        // Busca da tabela de associações como último recurso
+        try {
+          const assoc = await listarAssociacoesPorCampeonato(id);
+          console.log('Associações retornadas:', assoc);
+          atlIds = Array.isArray(assoc)
+            ? assoc.map(a => String(a.atleticaId ?? a.idAtletica ?? a.atletica_id ?? a.atletica)).filter(Boolean)
+            : [];
+          console.log('atleticasIds das associações:', atlIds);
+        } catch (error) {
+          console.warn('Não foi possível carregar associações:', error);
+        }
+      }
 
       setFormData({
         nome: campeonato.nome,
@@ -210,18 +277,20 @@ export default function CadastroCampeonato() {
         dataFim: formatarDataParaInput(campeonato.dataFim),
         local: campeonato.local,
         modalidades: modalidadesArray,
-        participantes: campeonato.participantes || ''
+        participantes: campeonato.participantes || '',
+        atleticasIds: atlIds
       });
+      
+      console.log('FormData final setado:', {
+        modalidades: modalidadesArray,
+        atleticasIds: atlIds
+      });
+      
       setEditandoId(id);
       setModalAberta(true);
     } catch (error) {
       console.error('Erro ao carregar campeonato:', error);
-      Swal.fire({
-        icon: 'error',
-        title: 'Erro!',
-        text: 'Erro ao carregar campeonato.',
-        confirmButtonText: 'OK'
-      });
+      mostrarErro('Erro!', 'Erro ao carregar campeonato.');
     }
   };
 
@@ -238,24 +307,12 @@ export default function CadastroCampeonato() {
 
       if (result.isConfirmed) {
         await deletarCampeonato(id);
-        
-        await Swal.fire({
-          icon: 'success',
-          title: 'Sucesso!',
-          text: 'Campeonato deletado com sucesso!',
-          confirmButtonText: 'OK'
-        });
-
+        mostrarSucesso('Campeonato deletado com sucesso!');
         await carregarCampeonatos();
       }
     } catch (error) {
       console.error('Erro ao deletar campeonato:', error);
-      Swal.fire({
-        icon: 'error',
-        title: 'Erro!',
-        text: 'Erro ao deletar o campeonato.',
-        confirmButtonText: 'OK'
-      });
+      mostrarErro('Erro!', 'Erro ao deletar o campeonato.');
     }
   };
 
@@ -280,6 +337,9 @@ export default function CadastroCampeonato() {
         formData={formData}
         onFormChange={handleChange}
         onModalidadesChange={handleModalidadesChange}
+        onAtleticasChange={handleAtleticasChange}    // novo
+        selectedModalidade={selectedModalidade}   // novo
+        atleticasOptions={atleticasOptions}
         enviando={enviando}
         editandoId={editandoId}
         modalidadesOpcoes={modalidadesOpcoes}

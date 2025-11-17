@@ -1,85 +1,98 @@
-const API_URL = 'http://localhost:4200/atleticas';
+import { getToken } from '../auth/authService';
 
-// GET - Listar todas as atléticas
+const BASE_URL =
+  (typeof import.meta !== 'undefined' && import.meta?.env?.VITE_API_URL) ||
+  (typeof process !== 'undefined' && process?.env?.REACT_APP_API_URL) ||
+  'http://localhost:4200';
+
+const path = (p) => `${BASE_URL.replace(/\/$/, '')}/${p.replace(/^\//, '')}`;
+
+const getHeaders = () => {
+  const token = localStorage.getItem('token');
+  
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  return headers;
+};
+
+const tratarErroResposta = async (res) => {
+  if (!res.ok) {
+    let errorMessage = 'Erro na requisição';
+    
+    try {
+      const errorData = await res.json();
+      console.error('Erro da API:', errorData);
+      errorMessage = errorData.message || errorData.error || errorMessage;
+    } catch {
+      errorMessage = res.statusText || errorMessage;
+    }
+
+    if (res.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('usuario');
+      window.location.href = '/login';
+      throw new Error('Sessão expirada. Faça login novamente.');
+    }
+
+    throw new Error(errorMessage);
+  }
+  return res;
+};
+
 export const obterAtleticas = async () => {
-  try {
-    const response = await fetch(API_URL);
-    if (!response.ok) {
-      throw new Error('Erro ao buscar atléticas');
-    }
-    return await response.json();
-  } catch (error) {
-    console.error('Erro ao obter atléticas:', error);
-    throw error;
-  }
+  const res = await fetch(path('/atleticas'), {
+    method: 'GET',
+    headers: getHeaders(),
+  });
+
+  await tratarErroResposta(res);
+  return res.json();
 };
 
-// GET - Obter atlética por ID
 export const obterAtleticaPorId = async (id) => {
-  try {
-    const response = await fetch(`${API_URL}/${id}`);
-    if (!response.ok) {
-      throw new Error('Erro ao buscar atlética');
-    }
-    return await response.json();
-  } catch (error) {
-    console.error('Erro ao obter atlética:', error);
-    throw error;
-  }
+  const res = await fetch(path(`/atleticas/${id}`), {
+    method: 'GET',
+    headers: getHeaders(),
+  });
+
+  await tratarErroResposta(res);
+  return res.json();
 };
 
-// POST - Criar nova atlética
 export const criarAtletica = async (dados) => {
-  try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(dados)
-    });
-    if (!response.ok) {
-      throw new Error('Erro ao criar atlética');
-    }
-    return await response.json();
-  } catch (error) {
-    console.error('Erro ao criar atlética:', error);
-    throw error;
-  }
+  const res = await fetch(path('/atleticas'), {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(dados),
+  });
+
+  await tratarErroResposta(res);
+  return res.json();
 };
 
-// PUT - Atualizar atlética
 export const atualizarAtletica = async (id, dados) => {
-  try {
-    const response = await fetch(`${API_URL}/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(dados)
-    });
-    if (!response.ok) {
-      throw new Error('Erro ao atualizar atlética');
-    }
-    return await response.json();
-  } catch (error) {
-    console.error('Erro ao atualizar atlética:', error);
-    throw error;
-  }
+  const res = await fetch(path(`/atleticas/${id}`), {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify(dados),
+  });
+
+  await tratarErroResposta(res);
+  return res.json();
 };
 
-// DELETE - Deletar atlética
 export const deletarAtletica = async (id) => {
-  try {
-    const response = await fetch(`${API_URL}/${id}`, {
-      method: 'DELETE'
-    });
-    if (!response.ok) {
-      throw new Error('Erro ao deletar atlética');
-    }
-    return await response.json();
-  } catch (error) {
-    console.error('Erro ao deletar atlética:', error);
-    throw error;
-  }
+  const res = await fetch(path(`/atleticas/${id}`), {
+    method: 'DELETE',
+    headers: getHeaders(),
+  });
+
+  await tratarErroResposta(res);
+  return res.json();
 };
